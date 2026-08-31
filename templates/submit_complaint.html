@@ -1,0 +1,434 @@
+{% extends "base.html" %}
+
+{% block title %}Submit Complaint - CG Municipal Grievance Portal{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="mb-0"><i class="bi bi-plus-circle"></i> Submit New Grievance</h3>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST" action="{{ url_for('complaints.submit_complaint') }}" enctype="multipart/form-data">
+                    <div class="alert alert-primary mb-4 p-4 rounded-4 shadow-sm border-0"
+                        style="background: linear-gradient(135deg, #f0f7ff 0%, #e0efff 100%);">
+                        <div class="d-flex align-items-center mb-3">
+                            <div class="flex-grow-1">
+                                <h5 class="alert-heading mb-1 text-primary fw-bold"><i class="bi bi-mic-fill"></i> Voice
+                                    Complaint Recorder</h5>
+                                <p class="mb-0 text-muted small">Record your complaint directly. Your voice helps us
+                                    understand priority better.</p>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" id="record-btn"
+                                    class="btn btn-primary rounded-pill px-4 shadow-sm">
+                                    <i class="bi bi-mic"></i> Start Recording
+                                </button>
+                                <button type="button" id="stop-btn"
+                                    class="btn btn-danger rounded-pill px-4 shadow-sm d-none">
+                                    <i class="bi bi-stop-fill"></i> Stop
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Visualizer Container -->
+                        <div id="visualizer-container" class="bg-white rounded-3 p-2 mb-3 d-none border">
+                            <canvas id="waveform" height="60" class="w-100"></canvas>
+                        </div>
+
+                        <!-- Playback & Controls -->
+                        <div id="playback-container" class="d-none animate-fade-in">
+                            <div class="d-flex align-items-center gap-3 bg-white p-3 rounded-3 border">
+                                <audio id="audio-playback" controls class="flex-grow-1"></audio>
+                                <button type="button" id="reset-record" class="btn btn-sm btn-outline-danger border-0">
+                                    <i class="bi bi-trash"></i> Retake
+                                </button>
+                            </div>
+                            <div class="mt-2 small text-success">
+                                <i class="bi bi-check-circle-fill"></i> Recording ready! It will be uploaded with your
+                                complaint.
+                            </div>
+                        </div>
+
+                        <div class="mt-2 text-center">
+                            <span id="voice-status" class="badge bg-light text-dark status-badge display-none"></span>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="title" class="form-label">
+                            <i class="bi bi-pencil"></i> Complaint Title <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control" id="title" name="title"
+                            placeholder="Brief summary of your complaint" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="location" class="form-label">
+                            <i class="bi bi-geo-alt"></i> Area / Ward / District
+                        </label>
+                        <div class="input-group">
+                            <input type="text" class="form-control" id="location" name="location"
+                                placeholder="e.g. Ward 5, Block B, Civil Lines, North District">
+                            <span class="input-group-text bg-white" id="live-location-badge">
+                                <span class="spinner-border spinner-border-sm text-primary me-2" role="status"></span>
+                                <small class="text-muted">Detecting Location...</small>
+                            </span>
+                        </div>
+                        <div id="location-help" class="form-text mt-1">
+                            <i class="bi bi-broadcast"></i> Live Location Status: <span
+                                id="location-status-text">Locating device...</span>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <label for="city" class="form-label fw-bold">
+                            <i class="bi bi-building"></i> Select Municipal Corporation <span
+                                class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="city" name="city" required>
+                            <option value="" selected disabled>Select Municipal Corporation</option>
+                            <option value="Raipur Municipal Corporation">Raipur Municipal Corporation</option>
+                            <option value="Bilaspur Municipal Corporation">Bilaspur Municipal Corporation</option>
+                            <option value="Durg Municipal Corporation">Durg Municipal Corporation</option>
+                            <option value="Bhilai Municipal Corporation">Bhilai Municipal Corporation</option>
+                            <option value="Korba Municipal Corporation">Korba Municipal Corporation</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="category" class="form-label fw-bold">
+                            <i class="bi bi-grid-fill"></i> Select Grievance Category <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="category" name="category" required>
+                            <option value="" selected disabled>Select Department Category</option>
+                            <option value="Road & Drainage">Road & Drainage</option>
+                            <option value="Water Supply Issues">Water Supply Issues</option>
+                            <option value="Sanitation & Waste Management">Sanitation & Waste Management</option>
+                            <option value="Street Light Complaints">Street Light Complaints</option>
+                            <option value="Public Health">Public Health</option>
+                            <option value="Encroachment">Encroachment</option>
+                            <option value="Property Tax Issues">Property Tax Issues</option>
+                            <option value="Building Permission Delays">Building Permission Delays</option>
+                            <option value="Environmental Hazards">Environmental Hazards</option>
+                            <option value="Public Safety">Public Safety</option>
+                            <option value="Other">Other Miscellaneous</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="priority" class="form-label">
+                            <i class="bi bi-exclamation-triangle"></i> Priority <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="priority" name="priority" required>
+                            <option value="Low">Low - Can wait a bit</option>
+                            <option value="Medium" selected>Medium - Needs attention</option>
+                            <option value="High">High - Urgent issue</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="upload_key" class="form-label">
+                            <i class="bi bi-key"></i> Upload Key <span class="text-muted small">(Optional)</span>
+                        </label>
+                        <input type="text" class="form-control" id="upload_key" name="upload_key"
+                            placeholder="Enter secure upload key if available">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="attachment" class="form-label">
+                            <i class="bi bi-camera"></i> Upload Evidence Photo
+                        </label>
+                        <div class="input-group">
+                            <input class="form-control" type="file" id="attachment" name="attachment"
+                                accept=".jpg,.jpeg,.png" onchange="previewImage(this)">
+                            <button type="button" class="btn btn-outline-primary" id="start-camera-btn">
+                                <i class="bi bi-camera-fill"></i> Live Photo
+                            </button>
+                        </div>
+                        <div class="form-text">Supported formats: JPG, PNG. Max size: 5MB. GPS location will be stamped
+                            on the live photo.</div>
+
+                        <!-- Image Preview Container -->
+                        <div id="image-preview-container" class="mt-3 d-none">
+                            <div class="position-relative d-inline-block">
+                                <img id="image-preview" src="#" alt="Preview" class="img-thumbnail"
+                                    style="max-height: 200px;">
+                                <button type="button"
+                                    class="btn btn-sm btn-danger position-absolute top-0 start-100 translate-middle rounded-circle"
+                                    onclick="clearPreview()" style="width: 24px; height: 24px; padding: 0;">
+                                    <i class="bi bi-x" style="font-size: 1.2rem; line-height: 1;"></i>
+                                </button>
+                            </div>
+                            <div id="gps-status" class="small text-muted mt-1"></div>
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="assigned_to" name="assigned_to" value="General Administration">
+                    <input type="hidden" id="sentiment_score" name="sentiment_score" value="0.5">
+                    <input type="hidden" id="is_escalated" name="is_escalated" value="0">
+                    <input type="hidden" id="worker_id" name="worker_id" value="">
+                    <input type="hidden" id="emotion_data" name="emotion_data" value="">
+                    <input type="hidden" id="escalation_reason" name="escalation_reason" value="">
+
+                    <input type="hidden" id="browser_lat" name="browser_lat" value="">
+                    <input type="hidden" id="browser_lon" name="browser_lon" value="">
+                    <input type="file" id="audio-data" name="audio_file" class="d-none">
+
+                    <div class="mb-3">
+                        <label for="description" class="form-label">
+                            <i class="bi bi-file-text"></i> Description <span class="text-danger">*</span>
+                        </label>
+                        <textarea class="form-control" id="description" name="description" rows="6"
+                            placeholder="Provide detailed information about your complaint..." required></textarea>
+                        <div class="form-text">Please provide as much detail as possible to help us resolve your
+                            issue
+                            quickly.</div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="form-check p-3 border rounded-3 bg-light">
+                            <input class="form-check-input ms-0" type="checkbox" value="" id="consentCheckbox" required>
+                            <label class="form-check-label ms-2 small text-muted" for="consentCheckbox">
+                                I consent to the storage of my voice recording for complaint verification purposes.
+                                I
+                                understand that the recording is stored securely and processed by an AI for
+                                prioritization.
+                                <span class="text-danger">*</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info py-2 small">
+                        <i class="bi bi-info-circle-fill"></i>
+                        <strong>Official Notice:</strong> Your grievance will be automatically routed to the
+                        concerned
+                        department via AI.
+                        Tracking is available on your dashboard.
+                    </div>
+
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <a href="{{ url_for('complaints.user_dashboard') }}" class="btn btn-outline-secondary">
+                            <i class="bi bi-x-circle"></i> Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-send"></i> Submit Complaint
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Camera Modal -->
+<div class="modal fade" id="cameraModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-camera-fill"></i> Take Evidence Photo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="position-relative bg-dark" style="min-height: 300px;">
+                    <video id="camera-video" autoplay playsinline class="w-100 h-100"
+                        style="object-fit: cover; max-height: 400px;"></video>
+                    <canvas id="camera-canvas" class="d-none"></canvas>
+                    <div id="camera-overlay"
+                        class="position-absolute bottom-0 start-0 w-100 p-2 text-white bg-dark bg-opacity-75 small">
+                        Wait for GPS...
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary rounded-pill px-4" id="capture-btn">
+                    <i class="bi bi-record-circle"></i> Capture Photo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/voice_input.js') }}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Initialize the Audio Recorder Module
+        const audioRecorder = new AudioRecorderModule({
+            recordBtnId: 'record-btn',
+            stopBtnId: 'stop-btn',
+            playbackId: 'audio-playback',
+            waveformId: 'waveform',
+            statusId: 'voice-status',
+            containerId: 'playback-container',
+            visualizerId: 'visualizer-container',
+            resetId: 'reset-record',
+            inputName: 'audio_file'
+        });
+
+        // --- Camera Logic ---
+        const cameraBtn = document.getElementById('start-camera-btn');
+        let cameraModal = null; // Will be initialized on click
+        const video = document.getElementById('camera-video');
+        const canvas = document.getElementById('camera-canvas');
+        const captureBtn = document.getElementById('capture-btn');
+        const overlay = document.getElementById('camera-overlay');
+        const modalEl = document.getElementById('cameraModal');
+        let stream = null;
+        let currentLat = null;
+        let currentLon = null;
+
+        cameraBtn.addEventListener('click', async () => {
+            // Initialize Modal instance if not already
+            if (!cameraModal) {
+                cameraModal = new bootstrap.Modal(modalEl);
+            }
+
+            try {
+                // Request camera access
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                video.srcObject = stream;
+                cameraModal.show();
+
+                // Start tracking GPS for the photo
+                startGPSLocation();
+            } catch (err) {
+                console.error("Camera error:", err);
+                alert("Could not access camera. Please allow camera permissions.");
+            }
+        });
+
+        // Stop camera when modal closes
+        modalEl.addEventListener('hidden.bs.modal', stopCamera);
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+        }
+
+        function startGPSLocation() {
+            overlay.innerText = "Locating GPS...";
+            if ("geolocation" in navigator) {
+                navigator.geolocation.getCurrentPosition(position => {
+                    currentLat = position.coords.latitude.toFixed(6);
+                    currentLon = position.coords.longitude.toFixed(6);
+                    overlay.innerHTML = `<i class="bi bi-geo-alt-fill text-success"></i> GPS Active: ${currentLat}, ${currentLon}`;
+
+                    // Also update hidden form fields
+                    document.getElementById('browser_lat').value = position.coords.latitude;
+                    document.getElementById('browser_lon').value = position.coords.longitude;
+                }, error => {
+                    overlay.innerText = "GPS Error: " + error.message;
+                    console.warn("GPS tag error", error);
+                }, { enableHighAccuracy: true, timeout: 5000 });
+            } else {
+                overlay.innerText = "GPS not supported on this device";
+            }
+        }
+
+        captureBtn.addEventListener('click', () => {
+            if (!video.videoWidth) return;
+
+            const context = canvas.getContext('2d');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            // 1. Draw video frame
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            // 2. Overlay GPS Data
+            const timestamp = new Date().toLocaleString();
+            const gpsText = currentLat ? `GPS: ${currentLat}, ${currentLon}` : "GPS: N/A";
+
+            // Metadata bar background
+            context.fillStyle = "rgba(0, 0, 0, 0.6)";
+            context.fillRect(0, canvas.height - 50, canvas.width, 50);
+
+            // Text settings
+            context.fillStyle = "white";
+            context.font = "bold 16px Arial";
+            context.textAlign = "left";
+            context.textBaseline = "middle";
+
+            // Draw text
+            context.fillText(gpsText, 20, canvas.height - 35);
+            context.font = "14px Arial";
+            context.fillText(timestamp, 20, canvas.height - 15);
+
+            // 3. Convert to File and set input
+            canvas.toBlob(blob => {
+                const file = new File([blob], `evidence_${Date.now()}.jpg`, { type: "image/jpeg" });
+
+                // Use DataTransfer to set the file input value programmatically
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(file);
+                document.getElementById('attachment').files = dataTransfer.files;
+
+                // Trigger preview
+                previewImage(document.getElementById('attachment'));
+
+                // Close modal
+                cameraModal.hide();
+                stopCamera();
+            }, 'image/jpeg', 0.9); // 90% quality
+        });
+    });
+
+    // --- STEP 1: Browser Geolocation Fallback (On Load) ---
+    if ("geolocation" in navigator) {
+        const locationStatusText = document.getElementById('location-status-text');
+        const locationBadge = document.getElementById('live-location-badge');
+
+        navigator.geolocation.getCurrentPosition(function (position) {
+            const lat = position.coords.latitude;
+            const lon = position.coords.longitude;
+            document.getElementById('browser_lat').value = lat;
+            document.getElementById('browser_lon').value = lon;
+
+            if (locationStatusText) locationStatusText.innerHTML = `<span class="text-success fw-bold">Active (${lat.toFixed(4)}, ${lon.toFixed(4)})</span>`;
+            if (locationBadge) locationBadge.innerHTML = `<i class="bi bi-check-circle-fill text-success"></i>`;
+
+            console.log("Browser location captured:", lat, lon);
+        }, function (error) {
+            console.warn("Geolocation error:", error.message);
+            if (locationStatusText) locationStatusText.innerHTML = `<span class="text-danger">Error: ${error.message}</span>`;
+            if (locationBadge) locationBadge.innerHTML = `<i class="bi bi-exclamation-triangle-fill text-warning"></i>`;
+        }, { enableHighAccuracy: true });
+    }
+
+    function previewImage(input) {
+        const container = document.getElementById('image-preview-container');
+        const preview = document.getElementById('image-preview');
+        const gpsStatus = document.getElementById('gps-status');
+
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                preview.src = e.target.result;
+                container.classList.remove('d-none');
+
+                // Check if browser Lat/Lon is present
+                const lat = document.getElementById('browser_lat').value;
+                if (lat) {
+                    gpsStatus.innerHTML = `<i class="bi bi-geo-alt-fill text-success"></i> Location Tagged from Device`;
+                } else {
+                    gpsStatus.innerHTML = `<span class="text-warning">Waiting for Location...</span>`;
+                }
+            }
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function clearPreview() {
+        const input = document.getElementById('attachment');
+        const container = document.getElementById('image-preview-container');
+        const preview = document.getElementById('image-preview');
+
+        input.value = '';
+        preview.src = '#';
+        container.classList.add('d-none');
+    }
+</script>
+{% endblock %}

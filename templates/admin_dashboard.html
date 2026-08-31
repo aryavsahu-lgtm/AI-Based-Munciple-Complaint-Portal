@@ -1,0 +1,1285 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - CG Municipal Grievance Portal{% endblock %}
+
+{% block extra_css %}
+<!-- STEP 3: Leaflet.js for Live Map -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+    #live-hazard-map {
+        height: 500px;
+        width: 100%;
+        border-radius: 15px;
+        z-index: 1;
+        box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.1);
+    }
+
+    .custom-marker-hazard {
+        filter: hue-rotate(140deg) saturate(3);
+        /* Red-ish marker */
+    }
+
+    .custom-marker-normal {
+        filter: none;
+    }
+
+    .pulse-red {
+        animation: pulse-red 2s infinite;
+        box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7);
+    }
+
+    @keyframes pulse-red {
+        0% {
+            transform: scale(0.95);
+            box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7);
+        }
+
+        70% {
+            transform: scale(1);
+            box-shadow: 0 0 0 10px rgba(220, 53, 69, 0);
+        }
+
+        100% {
+            transform: scale(0.95);
+            box-shadow: 0 0 0 0 rgba(220, 53, 69, 0);
+        }
+    }
+
+    .extra-small {
+        font-size: 0.75rem;
+    }
+
+    .hazard-row-highlight {
+        animation: highlight-pulse 3s infinite;
+        background-color: rgba(220, 53, 69, 0.1) !important;
+    }
+
+    @keyframes highlight-pulse {
+        0% {
+            background-color: rgba(220, 53, 69, 0.1);
+        }
+
+        50% {
+            background-color: rgba(220, 53, 69, 0.25);
+        }
+
+        100% {
+            background-color: rgba(220, 53, 69, 0.1);
+        }
+    }
+
+    .badge-priority-emergency {
+        background-color: #dc3545;
+        color: white;
+    }
+</style>
+{% endblock %}
+
+
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h3 class="mb-0"><i class="bi bi-shield-check"></i> Admin Dashboard</h3>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">Welcome, <strong>Administrator</strong>! Manage all complaints from here.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+<!-- Stats Overview Section (Moved to Top) -->
+<div class="row mb-4">
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card h-100 border-0 shadow-sm card-hover-effect"
+            style="border-left: 5px solid var(--primary-color);">
+            <div class="card-body d-flex align-items-center">
+                <div class="flex-shrink-0 me-3">
+                    <div class="icon-shape bg-light text-primary rounded-circle p-3">
+                        <i class="bi bi-folder-fill fs-3"></i>
+                    </div>
+                </div>
+                <div>
+                    <h6 class="text-muted text-uppercase mb-1" style="font-size: 0.8rem; letter-spacing: 1px;">Total
+                        Complaints</h6>
+                    <h2 class="mb-0 fw-bold text-dark">{{ stats.total }}</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card h-100 border-0 shadow-sm card-hover-effect"
+            style="border-left: 5px solid var(--warning-color);">
+            <div class="card-body d-flex align-items-center">
+                <div class="flex-shrink-0 me-3">
+                    <div class="icon-shape bg-light text-warning rounded-circle p-3">
+                        <i class="bi bi-clock-history fs-3"></i>
+                    </div>
+                </div>
+                <div>
+                    <h6 class="text-muted text-uppercase mb-1" style="font-size: 0.8rem; letter-spacing: 1px;">Pending
+                    </h6>
+                    <h2 class="mb-0 fw-bold text-dark">{{ stats.pending }}</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card h-100 border-0 shadow-sm card-hover-effect" style="border-left: 5px solid #0dcaf0;">
+            <div class="card-body d-flex align-items-center">
+                <div class="flex-shrink-0 me-3">
+                    <div class="icon-shape bg-light text-info rounded-circle p-3">
+                        <i class="bi bi-hourglass-split fs-3"></i>
+                    </div>
+                </div>
+                <div>
+                    <h6 class="text-muted text-uppercase mb-1" style="font-size: 0.8rem; letter-spacing: 1px;">In
+                        Progress</h6>
+                    <h2 class="mb-0 fw-bold text-dark">{{ stats.in_progress }}</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card h-100 border-0 shadow-sm card-hover-effect" style="border-left: 5px solid #dc3545;">
+            <div class="card-body d-flex align-items-center">
+                <div class="flex-shrink-0 me-3">
+                    <div class="icon-shape bg-light text-danger rounded-circle p-3">
+                        <i class="bi bi-broadcast-pin fs-3"></i>
+                    </div>
+                </div>
+                <div>
+                    <h6 class="text-muted text-uppercase mb-1" style="font-size: 0.8rem; letter-spacing: 1px;">Live
+                        Hazards
+                    </h6>
+                    <h2 class="mb-0 fw-bold text-dark" id="hazard-count">0</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- STEP 3: LIVE MUNICIPAL HAZARD MAP -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card border-0 shadow-sm border-top border-4 border-primary">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-map-fill text-primary me-2"></i>Live Municipal Hazard
+                    Monitoring</h5>
+                <div>
+                    <span class="badge bg-danger rounded-pill me-2"><i class="bi bi-exclamation-triangle-fill"></i>
+                        Animal Hazards</span>
+                    <span class="badge bg-primary rounded-pill"><i class="bi bi-info-circle-fill"></i> Standard
+                        Grievances</span>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div id="live-hazard-map"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- STEP 12: ADVANCED MONITORING ANALYTICS -->
+<div class="row mb-4">
+    <!-- 1. AI Emotion Heatmap -->
+    <div class="col-md-4 mb-4 mb-md-0">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-bottom-0 pt-4 pb-0">
+                <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-thermometer-high text-danger me-2"></i> Emotion
+                    Heatmap</h5>
+            </div>
+            <div class="card-body">
+                {% set max_emo = emotion_totals.values() | max if emotion_totals.values() | count > 0 else 1 %}
+                {% for emo, total in emotion_totals.items() %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="small fw-bold">{{ emo }}</span>
+                        <span class="small text-muted">{{ (total / (stats.total if stats.total > 0 else 1)) | round(2)
+                            }} avg</span>
+                    </div>
+                    <div class="progress" style="height: 12px; background-color: #f8f9fa;">
+                        <div class="progress-bar {% if emo == 'Anger' %}bg-danger{% elif emo == 'Fear' %}bg-warning{% elif emo == 'Urgency' %}bg-info{% else %}bg-primary{% endif %}"
+                            role="progressbar" style="width: {{ (total / max_emo * 100) if max_emo > 0 else 0 }}%">
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+                <div class="alert alert-secondary py-2 mt-4 extra-small">
+                    <i class="bi bi-info-circle"></i> Aggregated intensity across all active complaints.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Technician Performance Analytics -->
+    <div class="col-md-5 mb-4 mb-md-0">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-bottom-0 pt-4 pb-0 d-flex justify-content-between">
+                <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-people-fill text-primary me-2"></i> Technician
+                    Performance</h5>
+                <span class="badge bg-light text-primary border">Top Performers</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-borderless align-middle mb-0">
+                        <thead class="bg-light">
+                            <tr class="small text-muted text-uppercase">
+                                <th class="ps-3 pt-2 pb-2">Name</th>
+                                <th>Skill</th>
+                                <th>Load</th>
+                                <th>Rating</th>
+                                <th class="pe-3">Efficiency</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tech in technicians %}
+                            <tr class="border-bottom">
+                                <td class="ps-3 py-3">
+                                    <div class="fw-bold small">{{ tech.name }}</div>
+                                </td>
+                                <td><span class="badge bg-light text-dark extra-small">{{ tech.skill }}</span></td>
+                                <td class="text-center">
+                                    <span class="small {{ 'text-danger fw-bold' if tech.current_load > 5 else '' }}">{{
+                                        tech.current_load }}</span>
+                                </td>
+                                <td>
+                                    <div class="text-warning small">
+                                        {{ tech.performance_rating }} <i class="bi bi-star-fill"></i>
+                                    </div>
+                                </td>
+                                <td class="pe-3">
+                                    <div class="progress" style="height: 4px; width: 60px;">
+                                        <div class="progress-bar bg-success"
+                                            style="width: {{ (1 - (tech.avg_resolution_time / 120)) * 100 if tech.avg_resolution_time < 120 else 5 }}%">
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Resolution Trends -->
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-primary text-white">
+            <div class="card-body">
+                <h6 class="text-white-50 text-uppercase mb-3 small fw-bold">Recent Trends</h6>
+                <div class="d-flex align-items-end mb-4">
+                    <h2 class="mb-0 fw-bold">{{ resolution_trends[0].count if resolution_trends else 0 }}</h2>
+                    <span class="ms-2 small text-white-50">New Today</span>
+                </div>
+
+                <div class="trend-bars d-flex align-items-end gap-2 mb-4" style="height: 80px;">
+                    {% set max_trend = resolution_trends | map(attribute='count') | max if resolution_trends else 1 %}
+                    {% for day in resolution_trends | reverse %}
+                    <div class="bg-white opacity-50 rounded-top"
+                        style="width: 100%; height: {{ (day.count / (max_trend + 1)) * 100 }}%;"
+                        title="{{ day.day }}: {{ day.count }}"></div>
+                    {% endfor %}
+                </div>
+
+                <div class="mt-auto">
+                    <div class="d-flex justify-content-between small opacity-75 mb-1">
+                        <span>AI Escalated</span>
+                        <span>{{ escalated_count }}</span>
+                    </div>
+                    <div class="progress" style="height: 4px; background: rgba(255,255,255,0.2);">
+                        <div class="progress-bar bg-white"
+                            style="width: {{ (escalated_count / (stats.total if stats.total > 0 else 1) * 100) }}%">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- STEP 8: CHATBOT MONITORING DASHBOARD -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card border-0 shadow-sm overflow-hidden" style="border-radius: 15px;">
+            <div class="card-header bg-dark text-white py-3 d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-robot me-2"></i> Chatbot Monitoring & AI Performance</h5>
+                <span class="badge bg-primary px-3 rounded-pill">Live Monitoring Active</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="row g-0">
+                    <!-- Metrics Column -->
+                    <div class="col-lg-4 border-end p-4 bg-light">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <div class="p-3 bg-white rounded shadow-sm border-start border-primary border-4">
+                                    <div class="text-muted extra-small text-uppercase fw-bold">Total Sessions</div>
+                                    <div class="h3 mb-0 fw-bold text-dark">{{ chat_metrics.total_sessions }}</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-3 bg-white rounded shadow-sm border-start border-warning border-4">
+                                    <div class="text-muted extra-small text-uppercase fw-bold">Escalation Rate</div>
+                                    <div class="h3 mb-0 fw-bold text-dark">{{ chat_metrics.escalation_rate }}%</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-3 bg-white rounded shadow-sm border-start border-success border-4">
+                                    <div class="text-muted extra-small text-uppercase fw-bold">Automation</div>
+                                    <div class="h3 mb-0 fw-bold text-dark">{{ chat_metrics.automation_rate }}%</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-3 bg-white rounded shadow-sm border-start border-danger border-4">
+                                    <div class="text-muted extra-small text-uppercase fw-bold">Fallbacks</div>
+                                    <div class="h3 mb-0 fw-bold text-danger">{{ chat_metrics.fallback_count }}</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-4">
+                            <div class="alert alert-info py-2 extra-small mb-0">
+                                <i class="bi bi-info-circle me-1"></i> Data aggregated from
+                                <strong>chat_history</strong> and active <strong>chat_sessions</strong>.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Sessions Column -->
+                    <div class="col-lg-8 p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0" style="font-size: 0.9rem;">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="ps-4">User</th>
+                                        <th>Current State</th>
+                                        <th>Last Update</th>
+                                        <th>Activity</th>
+                                        <th class="text-end pe-4">Context</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for session in live_sessions %}
+                                    <tr>
+                                        <td class="ps-4">
+                                            <div class="d-flex align-items-center">
+                                                <div class="avatar-sm bg-primary-soft text-primary rounded-circle me-2 d-flex align-items-center justify-content-center"
+                                                    style="width: 32px; height: 32px; background: rgba(13, 110, 253, 0.1);">
+                                                    <i class="bi bi-person-fill"></i>
+                                                </div>
+                                                <span class="fw-bold text-dark">{{ session.username or 'Guest Session'
+                                                    }}</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge rounded-pill bg-light text-dark border px-2 py-1"
+                                                style="font-size: 0.75rem;">
+                                                <i class="bi bi-gear-fill me-1"></i> {{ session.current_state |
+                                                replace('_', ' ') | title }}
+                                            </span>
+                                        </td>
+                                        <td class="small text-muted">{{ session.updated_at }}</td>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <span class="pulse-indicator bg-success me-2"
+                                                    style="width: 8px; height: 8px; border-radius: 50%; display: inline-block; animation: pulse 2s infinite;"></span>
+                                                <span class="small text-success fw-bold">Active</span>
+                                            </div>
+                                        </td>
+                                        <td class="text-end pe-4">
+                                            <button class="btn btn-sm btn-outline-dark extra-small rounded-pill px-3"
+                                                onclick="alert('Viewing session details for ID: {{ session.session_id }}')">
+                                                Intervene
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                    {% if not live_sessions %}
+                                    <tr>
+                                        <td colspan="5" class="text-center py-5 text-muted">
+                                            <i class="bi bi-inbox h2 d-block mb-2"></i>
+                                            No active chat sessions at the moment.
+                                        </td>
+                                    </tr>
+                                    {% endif %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Detailed Analytics Section -->
+
+<!-- Detailed Analytics Section -->
+<div class="row mb-4">
+    <!-- Category Distribution -->
+    <div class="col-md-6 mb-4 mb-md-0">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-bottom-0 pt-4 pb-0">
+                <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-pie-chart-fill text-primary me-2"></i> Category
+                    Distribution</h5>
+            </div>
+            <div class="card-body">
+                <div style="height: 300px;">
+                    <canvas id="categoryChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Status Breakdown -->
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-bottom-0 pt-4 pb-0">
+                <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-bar-chart-fill text-info me-2"></i> Status Overview
+                </h5>
+            </div>
+            <div class="card-body">
+                <div style="height: 300px;">
+                    <canvas id="statusChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Complaints Table -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h4 class="mb-0"><i class="bi bi-list-ul"></i> All Complaints</h4>
+            </div>
+
+            <!-- Filter Section -->
+            <div class="card-body border-bottom bg-light">
+                <form method="GET" action="{{ url_for('complaints.admin_dashboard') }}" class="row g-3">
+                    <!-- Search Bar -->
+                    <div class="col-12">
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control" name="search"
+                                placeholder="Search by title or description..." value="{{ filter_search }}">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="filter_city" class="form-label fw-bold">
+                            <i class="bi bi-building"></i> Municipal Corp.
+                        </label>
+                        <select class="form-select" id="filter_city" name="city" onchange="this.form.submit()">
+                            <option value="All" {% if not filter_city or filter_city=='All' %}selected{% endif %}>All
+                            </option>
+                            <option value="Raipur Municipal Corporation" {% if
+                                filter_city=='Raipur Municipal Corporation' %}selected{% endif %}>Raipur</option>
+                            <option value="Bilaspur Municipal Corporation" {% if
+                                filter_city=='Bilaspur Municipal Corporation' %}selected{% endif %}>Bilaspur</option>
+                            <option value="Durg Municipal Corporation" {% if filter_city=='Durg Municipal Corporation'
+                                %}selected{% endif %}>Durg</option>
+                            <option value="Bhilai Municipal Corporation" {% if
+                                filter_city=='Bhilai Municipal Corporation' %}selected{% endif %}>Bhilai</option>
+                            <option value="Korba Municipal Corporation" {% if filter_city=='Korba Municipal Corporation'
+                                %}selected{% endif %}>Korba</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="filter_category" class="form-label fw-bold">
+                            <i class="bi bi-funnel"></i> Category
+                        </label>
+                        <select class="form-select" id="filter_category" name="category" onchange="this.form.submit()">
+                            <option value="All" {% if not filter_category or filter_category=='All' %}selected{% endif
+                                %}>All</option>
+                            <option value="Road & Drainage" {% if filter_category=='Road & Drainage' %}selected{% endif
+                                %}>Road & Drainage</option>
+                            <option value="Water Supply Issues" {% if filter_category=='Water Supply Issues'
+                                %}selected{% endif %}>Water Supply Issues</option>
+                            <option value="Sanitation & Waste Management" {% if
+                                filter_category=='Sanitation & Waste Management' %}selected{% endif %}>Sanitation &
+                                Waste Management</option>
+                            <option value="Street Light Complaints" {% if filter_category=='Street Light Complaints'
+                                %}selected{% endif %}>Street Light Complaints</option>
+                            <option value="Public Health" {% if filter_category=='Public Health' %}selected{% endif %}>
+                                Public Health</option>
+                            <option value="Encroachment" {% if filter_category=='Encroachment' %}selected{% endif %}>
+                                Encroachment</option>
+                            <option value="Property Tax Issues" {% if filter_category=='Property Tax Issues'
+                                %}selected{% endif %}>Property Tax Issues</option>
+                            <option value="Building Permission Delays" {% if
+                                filter_category=='Building Permission Delays' %}selected{% endif %}>Building Permission
+                                Delays</option>
+                            <option value="Environmental Hazards" {% if filter_category=='Environmental Hazards'
+                                %}selected{% endif %}>Environmental Hazards</option>
+                            <option value="Public Safety" {% if filter_category=='Public Safety' %}selected{% endif %}>
+                                Public Safety</option>
+                            <option value="Other" {% if filter_category=='Other' %}selected{% endif %}>Other</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="filter_status" class="form-label fw-bold">
+                            <i class="bi bi-funnel"></i> Status
+                        </label>
+                        <select class="form-select" id="filter_status" name="status" onchange="this.form.submit()">
+                            <option value="All" {% if not filter_status or filter_status=='All' %}selected{% endif %}>
+                                All
+                            </option>
+                            <option value="Pending" {% if filter_status=='Pending' %}selected{% endif %}>Pending
+                            </option>
+                            <option value="In Progress" {% if filter_status=='In Progress' %}selected{% endif %}>In
+                                Progress
+                            </option>
+                            <option value="Resolved" {% if filter_status=='Resolved' %}selected{% endif %}>Resolved
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="filter_priority" class="form-label fw-bold">
+                            <i class="bi bi-funnel"></i> Priority
+                        </label>
+                        <select class="form-select" id="filter_priority" name="priority" onchange="this.form.submit()">
+                            <option value="All" {% if not filter_priority or filter_priority=='All' %}selected{% endif
+                                %}>All
+                            </option>
+                            <option value="Low" {% if filter_priority=='Low' %}selected{% endif %}>Low</option>
+                            <option value="Medium" {% if filter_priority=='Medium' %}selected{% endif %}>Medium</option>
+                            <option value="High" {% if filter_priority=='High' %}selected{% endif %}>High</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-3 d-flex align-items-end">
+                        <a href="{{ url_for('complaints.admin_dashboard') }}" class="btn btn-outline-secondary w-100">
+                            <i class="bi bi-x-circle"></i> Clear Filters
+                        </a>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card-body">
+                {% if complaints %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>User</th>
+                                <th>Evidence & AI Detection</th>
+                                <th>Category</th>
+                                <th>Priority</th>
+                                <th>Assigned Dept</th>
+                                <th>Status</th>
+                                <th>Date</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for complaint in complaints %}
+                            <tr id="complaint-row-{{ complaint['id'] }}"
+                                class="{% if complaint['priority'] == 'Emergency' %}hazard-row-highlight{% endif %}">
+                                <td>
+                                    <strong>#{{ complaint['id'] }}</strong>
+                                    {% if complaint['is_escalated'] %}
+                                    <i class="bi bi-exclamation-triangle-fill text-danger" title="AI Escalated"
+                                        style="animation: pulse-red 1s infinite;"></i>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <i class="bi bi-person-circle"></i> {{ complaint['username'] }}<br>
+                                    <small class="text-muted">{{ complaint['city'] }}</small>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        {% if complaint['attachment'] %}
+                                        <img src="{{ url_for('static', filename='uploads/' + complaint['attachment']) }}"
+                                            class="rounded border me-2"
+                                            style="width: 50px; height: 50px; object-fit: cover;"
+                                            data-bs-toggle="tooltip" title="Click 'Manage' to see full image">
+                                        {% else %}
+                                        <div class="bg-light rounded d-flex align-items-center justify-content-center me-2"
+                                            style="width: 50px; height: 50px;">
+                                            <i class="bi bi-image text-muted"></i>
+                                        </div>
+                                        {% endif %}
+
+                                        {% if complaint['vision_results'] %}
+                                        {% set top_d = complaint['vision_results'][0] %}
+                                        <div>
+                                            <span
+                                                class="badge bg-info-subtle text-info border border-info extra-small d-block mb-1">
+                                                {{ top_d.label }}
+                                            </span>
+                                            <small class="text-muted" style="font-size: 0.7rem;">
+                                                AI Conf: {{ (top_d.confidence * 100) | int }}%
+                                            </small>
+                                        </div>
+                                        {% else %}
+                                        <span class="text-muted small">No AI Detection</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td><span class="badge bg-secondary">{{ complaint['category'] }}</span></td>
+                                <td>
+                                    {% if complaint['priority'] == 'Emergency' %}
+                                    <span class="badge bg-danger pulse-red">Emergency</span>
+                                    {% elif complaint['priority'] == 'High' %}
+                                    <span class="badge badge-priority-high">High</span>
+                                    {% elif complaint['priority'] == 'Medium' %}
+                                    <span class="badge badge-priority-medium">Medium</span>
+                                    {% else %}
+                                    <span class="badge badge-priority-low">Low</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <small class="fw-bold text-primary">{{ complaint['assigned_to'] or 'Unassigned'
+                                        }}</small>
+                                </td>
+                                <td>
+                                    {% if complaint['status'] == 'Pending' %}
+                                    <span class="badge status-pending">{{ complaint['status'] }}</span>
+                                    {% elif complaint['status'] == 'In Progress' %}
+                                    <span class="badge status-in-progress">{{ complaint['status'] }}</span>
+                                    {% else %}
+                                    <span class="badge status-resolved">{{ complaint['status'] }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ complaint['created_at'][:10] }}</td>
+                                <td>
+                                    <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal"
+                                        data-bs-target="#updateModal-{{ complaint['id'] }}">
+                                        <i class="bi bi-pencil"></i> Manage
+                                    </button>
+                                    {% if complaint['latitude'] and complaint['longitude'] %}
+                                    <a href="https://www.google.com/maps?q={{ complaint['latitude'] }},{{ complaint['longitude'] }}"
+                                        target="_blank" class="btn btn-sm btn-outline-info" title="View on Map">
+                                        <i class="bi bi-geo-alt-fill"></i> Map
+                                    </a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center p-5">
+                    <i class="bi bi-inbox" style="font-size: 4rem; color: #ccc;"></i>
+                    <h4 class="mt-3">No complaints yet</h4>
+                    <p class="text-muted">No complaints have been submitted yet.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modals moved inside content block to ensure they have access to context and are rendered -->
+{% for complaint in complaints %}
+<!-- Update Modal {{ complaint['id'] }} -->
+<div class="modal fade" id="updateModal-{{ complaint['id'] }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Manage Complaint #{{ complaint['id'] }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="{{ url_for('complaints.update_complaint', complaint_id=complaint['id']) }}">
+                <div class="modal-body text-start">
+                    <div class="mb-3">
+                        <label class="fw-bold">User Information:</label>
+                        <p><i class="bi bi-person"></i> {{ complaint['username'] }} ({{
+                            complaint['email'] }})</p>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="fw-bold">Title:</label>
+                        <p>{{ complaint['title'] }}</p>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="fw-bold">Description:</label>
+                        <p class="border p-3 bg-light rounded">{{ complaint['description'] }}</p>
+                    </div>
+
+                    <div class="row mb-3 g-2">
+                        <div class="col-md-6">
+                            <label class="fw-bold small text-muted"><i class="bi bi-geo"></i> Filing Location
+                                (Live):</label>
+                            {% if complaint['user_lat'] and complaint['user_lon'] %}
+                            <div class="p-2 border rounded bg-white small">
+                                <a href="https://www.google.com/maps?q={{ complaint['user_lat'] }},{{ complaint['user_lon'] }}"
+                                    target="_blank" class="text-decoration-none">
+                                    <i class="bi bi-pin-map-fill text-primary"></i> {{ complaint['user_lat'] }}, {{
+                                    complaint['user_lon'] }}
+                                </a>
+                            </div>
+                            {% else %}
+                            <div class="p-2 border rounded bg-white small text-muted">Not captured</div>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="fw-bold small text-muted"><i class="bi bi-camera-fill"></i> Evidence Location
+                                (GPS):</label>
+                            {% if complaint['evidence_lat'] and complaint['evidence_lon'] %}
+                            <div class="p-2 border rounded bg-white small">
+                                <a href="https://www.google.com/maps?q={{ complaint['evidence_lat'] }},{{ complaint['evidence_lon'] }}"
+                                    target="_blank" class="text-decoration-none">
+                                    <i class="bi bi-pin-map-fill text-success"></i> {{ complaint['evidence_lat'] }}, {{
+                                    complaint['evidence_lon'] }}
+                                </a>
+                            </div>
+                            {% else %}
+                            <div class="p-2 border rounded bg-white small text-muted">No GPS in image</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="category{{ complaint['id'] }}" class="fw-bold form-label">Category:</label>
+                        <select class="form-select select-sm" id="category{{ complaint['id'] }}" name="category">
+                            <option value="Road & Drainage" {% if complaint['category']=='Road & Drainage' %}selected{%
+                                endif %}>Road & Drainage</option>
+                            <option value="Water Supply Issues" {% if complaint['category']=='Water Supply Issues'
+                                %}selected{% endif %}>Water Supply Issues</option>
+                            <option value="Sanitation & Waste Management" {% if
+                                complaint['category']=='Sanitation & Waste Management' %}selected{% endif %}>Sanitation
+                                & Waste Management</option>
+                            <option value="Street Light Complaints" {% if
+                                complaint['category']=='Street Light Complaints' %}selected{% endif %}>Street Light
+                                Complaints</option>
+                            <option value="Public Health" {% if complaint['category']=='Public Health' %}selected{%
+                                endif %}>Public Health</option>
+                            <option value="Encroachment" {% if complaint['category']=='Encroachment' %}selected{% endif
+                                %}>
+                                Encroachment</option>
+                            <option value="Property Tax Issues" {% if complaint['category']=='Property Tax Issues'
+                                %}selected{% endif %}>Property Tax Issues</option>
+                            <option value="Building Permission Delays" {% if
+                                complaint['category']=='Building Permission Delays' %}selected{% endif %}>Building
+                                Permission Delays</option>
+                            <option value="Environmental Hazards" {% if complaint['category']=='Environmental Hazards'
+                                %}selected{% endif %}>Environmental Hazards</option>
+                            <option value="Public Safety" {% if complaint['category']=='Public Safety' %}selected{%
+                                endif %}>Public Safety</option>
+                            <option value="Other" {% if complaint['category']=='Other' %}selected{% endif %}>Other
+                            </option>
+                        </select>
+                        <small class="text-primary fw-bold"><i class="bi bi-pencil-square"></i> Manual Override:</small>
+                        <small class="text-muted">Adjust if AI mis-categorized this.</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="priority{{ complaint['id'] }}" class="fw-bold form-label">Priority:</label>
+                        <select class="form-select select-sm" id="priority{{ complaint['id'] }}" name="priority">
+                            <option value="Low" {% if complaint['priority']=='Low' %}selected{% endif %}>Low</option>
+                            <option value="Medium" {% if complaint['priority']=='Medium' %}selected{% endif %}>Medium
+                            </option>
+                            <option value="High" {% if complaint['priority']=='High' %}selected{% endif %}>High</option>
+                            <option value="Emergency" {% if complaint['priority']=='Emergency' %}selected{% endif %}>
+                                Emergency (Override)</option>
+                        </select>
+                        {% if complaint['is_escalated'] %}
+                        <span class="badge bg-danger mt-2"><i class="bi bi-robot"></i> AI Escalated</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="assigned_to{{ complaint['id'] }}" class="fw-bold form-label">Assigned
+                            Department:</label>
+                        <select class="form-select select-sm" id="assigned_to{{ complaint['id'] }}" name="assigned_to">
+                            <option value="General Administration" {% if
+                                complaint['assigned_to']=='General Administration' %}selected{% endif %}>General
+                                Administration</option>
+                            <option value="Public Works Department (PWD)" {% if
+                                complaint['assigned_to']=='Public Works Department (PWD)' %}selected{% endif %}>Public
+                                Works Department (PWD)</option>
+                            <option value="Municipal Water Board" {% if
+                                complaint['assigned_to']=='Municipal Water Board' %}selected{% endif %}>Municipal Water
+                                Board</option>
+                            <option value="Municipal Solid Waste Management" {% if
+                                complaint['assigned_to']=='Municipal Solid Waste Management' %}selected{% endif %}>
+                                Municipal Solid Waste Management</option>
+                            <option value="Municipal Lighting Department" {% if
+                                complaint['assigned_to']=='Municipal Lighting Department' %}selected{% endif %}>
+                                Municipal Lighting Department</option>
+                            <option value="Department of Health & Family Welfare" {% if
+                                complaint['assigned_to']=='Department of Health & Family Welfare' %}selected{% endif %}>
+                                Department of Health & Family Welfare</option>
+                            <option value="Enforcement & Encroachment Department" {% if
+                                complaint['assigned_to']=='Enforcement & Encroachment Department' %}selected{% endif %}>
+                                Enforcement & Encroachment Department</option>
+                            <option value="Revenue & Tax Department" {% if
+                                complaint['assigned_to']=='Revenue & Tax Department' %}selected{% endif %}>Revenue & Tax
+                                Department</option>
+                            <option value="Town Planning Department" {% if
+                                complaint['assigned_to']=='Town Planning Department' %}selected{% endif %}>Town Planning
+                                Department</option>
+                            <option value="Chhattisgarh Environment Conservation Board" {% if
+                                complaint['assigned_to']=='Chhattisgarh Environment Conservation Board' %}selected{%
+                                endif %}>Chhattisgarh Environment Conservation Board</option>
+                            <option value="Home Department / Police" {% if
+                                complaint['assigned_to']=='Home Department / Police' %}selected{% endif %}>Home
+                                Department / Police</option>
+                            <option value="Fire & Emergency Services" {% if
+                                complaint['assigned_to']=='Fire & Emergency Services' %}selected{% endif %}>Fire &
+                                Emergency Services</option>
+                            <option value="Municipal Animal Control" {% if
+                                complaint['assigned_to']=='Municipal Animal Control' %}selected{% endif %}>Municipal
+                                Animal
+                                Control</option>
+                            <option value="Municipal Animal Control & Traffic Police" {% if
+                                complaint['assigned_to']=='Municipal Animal Control & Traffic Police' %}selected{% endif
+                                %}>
+                                Municipal Animal Control & Traffic Police</option>
+                        </select>
+                        <small class="text-muted">AI Routed this to: {{ complaint['assigned_to'] }}</small>
+                    </div>
+
+                    <div class="mb-3 border p-3 rounded bg-light">
+                        <label class="fw-bold mb-2"><i class="bi bi-cpu"></i> AI Emotional Intensity Analysis:</label>
+                        <div class="row g-2">
+                            {% for emotion, score in complaint.emotions.items() %}
+                            <div class="col-6">
+                                <small class="text-uppercase fw-bold" style="font-size: 0.7rem;">{{ emotion }}</small>
+                                <div class="progress" style="height: 6px;">
+                                    <div class="progress-bar {% if score > 0.7 %}bg-danger{% elif score > 0.4 %}bg-warning{% else %}bg-success{% endif %}"
+                                        role="progressbar" style="width: {{ score * 100 }}%"></div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% if complaint['escalation_reason'] %}
+                        <div class="mt-3 alert alert-danger py-2 px-3 mb-0 small border-start border-4 border-danger">
+                            <strong><i class="bi bi-shield-exclamation"></i> AI Escalation Logic:</strong><br>
+                            {{ complaint['escalation_reason'] }}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% if complaint['attachment'] %}
+                    <div class="mb-3">
+                        <label class="fw-bold d-block mb-2"><i class="bi bi-camera"></i> Evidence Photo:</label>
+                        <a href="{{ url_for('static', filename='uploads/' + complaint['attachment']) }}"
+                            target="_blank">
+                            <img src="{{ url_for('static', filename='uploads/' + complaint['attachment']) }}"
+                                class="img-fluid rounded border shadow-sm" style="max-height: 250px; cursor: zoom-in;"
+                                alt="Evidence Photo">
+                        </a>
+                        <small class="text-muted d-block mt-1">Click image to view full size.</small>
+
+                        <!-- Authenticity Check (Step 7) -->
+                        <div class="mt-2">
+                            {% if complaint['is_authentic'] %}
+                            <span class="badge bg-success-subtle text-success border border-success">
+                                <i class="bi bi-patch-check-fill"></i> Verified Original
+                            </span>
+                            {% else %}
+                            <div
+                                class="alert alert-warning py-2 px-3 mt-2 mb-0 small border-start border-4 border-warning">
+                                <strong class="text-danger"><i class="bi bi-exclamation-triangle-fill"></i> Suspicious
+                                    Evidence Detected</strong><br>
+                                <span class="text-dark">Trust Score: {{ complaint['authenticity'].get('trust_score', 0)
+                                    }}%</span>
+                                <ul class="mb-0 mt-1 ps-3">
+                                    {% for reason in complaint['authenticity'].get('reasons', []) %}
+                                    <li>{{ reason }}</li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- AI Vision Results -->
+                    {% if complaint['vision_results'] %}
+                    <div class="mb-3 border p-3 rounded bg-light" style="border-left: 4px solid #0dcaf0 !important;">
+                        <label class="fw-bold mb-2"><i class="bi bi-eye-fill text-info"></i> AI Smart Vision
+                            Insights:</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for detection in complaint['vision_results'] %}
+                            <div
+                                class="badge bg-white text-dark border shadow-sm p-2 d-flex flex-column align-items-start">
+                                <div class="d-flex align-items-center mb-1">
+                                    <i class="bi bi-cpu-fill text-info me-2"></i>
+                                    <strong>{{ detection.label }}</strong>
+                                </div>
+                                <div class="small">
+                                    <span
+                                        class="{% if detection.severity == 'Emergency' %}text-danger fw-bold{% elif detection.severity == 'High' %}text-warning{% else %}text-muted{% endif %}">
+                                        Severity: {{ detection.severity }}
+                                    </span>
+                                    <br>
+                                    <span class="text-muted" style="font-size: 0.7rem;">
+                                        Confidence: {{ (detection.confidence * 100) | int }}% | Area: {{
+                                        detection.object_size }}%
+                                    </span>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                    {% endif %}
+
+                    <label class="fw-bold">Submitted On:</label>
+                    <p>{{ complaint['created_at'] }}</p>
+
+                    {% if complaint['attachment'] %}
+                    <div class="mb-3">
+                        <label class="fw-bold">Attachment:</label>
+                        <p>
+                            <a href="{{ url_for('static', filename='uploads/' + complaint['attachment']) }}"
+                                target="_blank" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-paperclip"></i> View Attachment
+                            </a>
+                        </p>
+                    </div>
+                    {% endif %}
+
+                    {% if complaint['audio_file'] %}
+                    <div class="mb-4">
+                        <label class="fw-bold text-primary d-block mb-2">
+                            <i class="bi bi-mic-fill"></i> Voice Complaint Recording
+                        </label>
+                        <div class="bg-white p-3 rounded-3 border shadow-sm">
+                            <div class="d-flex align-items-center gap-3">
+                                <audio controls class="flex-grow-1" id="audio-admin-{{ complaint['id'] }}"
+                                    onloadedmetadata="document.getElementById('duration-{{ complaint['id'] }}').innerText = Math.round(this.duration) + 's'">
+                                    <source
+                                        src="{{ url_for('complaints.serve_audio', filename=complaint['audio_file']) }}">
+                                    Your browser does not support audio playback.
+                                </audio>
+                                <span class="badge bg-light text-dark border">
+                                    <i class="bi bi-clock"></i> <span id="duration-{{ complaint['id'] }}">--</span>
+                                </span>
+                                <a href="{{ url_for('complaints.serve_audio', filename=complaint['audio_file'], download=1) }}"
+                                    class="btn btn-sm btn-outline-primary" title="Download Audio">
+                                    <i class="bi bi-download"></i>
+                                </a>
+                            </div>
+                            {% if complaint['transcript'] %}
+                            <div class="mt-3 pt-3 border-top bg-light-trans">
+                                <label class="text-primary small fw-bold text-uppercase d-block mb-1"><i
+                                        class="bi bi-robot"></i> AI Auto-Transcript:</label>
+                                <p class="mb-0 text-dark" style="font-size: 0.95rem;">{{ complaint['transcript'] }}</p>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <hr>
+
+                    <div class="mb-3">
+                        <label for="status{{ complaint['id'] }}" class="form-label fw-bold">
+                            Update Status <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="status{{ complaint['id'] }}" name="status" required>
+                            <option value="Pending" {% if complaint['status']=='Pending' %}selected{% endif %}>
+                                Pending</option>
+                            <option value="In Progress" {% if complaint['status']=='In Progress' %}selected{% endif %}>
+                                In Progress</option>
+                            <option value="Resolved" {% if complaint['status']=='Resolved' %}selected{% endif %}>
+                                Resolved</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="admin_response{{ complaint['id'] }}" class="form-label fw-bold">
+                            Admin Response
+                        </label>
+                        <textarea class="form-control" id="admin_response{{ complaint['id'] }}" name="admin_response"
+                            rows="4"
+                            placeholder="Enter your response to the user...">{{ complaint['admin_response'] if complaint['admin_response'] else '' }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-save"></i> Update Complaint
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<!-- Real-time Alert Toast Container -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 9999;">
+    <div id="hazardToast" class="card shadow-lg border-danger" style="display: none; width: 350px;">
+        <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+            <span class="fw-bold"><i class="bi bi-exclamation-triangle-fill"></i> CRITICAL HAZARD ALERT</span>
+            <button type="button" class="btn-close btn-close-white"
+                onclick="document.getElementById('hazardToast').style.display='none'"></button>
+        </div>
+        <div class="card-body">
+            <div class="d-flex gap-3 mb-3">
+                <img id="alertImage" src="" class="rounded border"
+                    style="width: 80px; height: 80px; object-fit: cover;">
+                <div>
+                    <h5 id="alertAnimal" class="mb-1 text-danger"></h5>
+                    <p id="alertLocation" class="small text-muted mb-0"></p>
+                    <span id="alertConfidence" class="badge bg-warning text-dark extra-small"></span>
+                </div>
+            </div>
+            <a id="viewComplaintBtn" href="#" class="btn btn-sm btn-outline-danger w-100">
+                <i class="bi bi-eye"></i> View Complaint #<span id="alertId"></span>
+            </a>
+        </div>
+    </div>
+
+    {% endblock %}
+
+    {% block extra_js %}
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // --- STEP 3: Initialize Live Map ---
+            const map = L.map('live-hazard-map').setView([21.2514, 81.6296], 13); // Default to Raipur coordinates
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            const markers = {};
+            const hazardIcon = L.icon({
+                iconUrl: 'https://cdn-icons-png.flaticon.com/512/564/564619.png', // Warning icon
+                iconSize: [35, 35],
+                className: 'custom-marker-hazard'
+            });
+
+            function addMarker(complaint) {
+                if (!complaint.latitude || !complaint.longitude) return;
+
+                const isHazard = complaint.priority === 'Emergency';
+                const marker = L.marker([complaint.latitude, complaint.longitude], {
+                    icon: isHazard ? hazardIcon : new L.Icon.Default()
+                });
+
+                const popupContent = `
+                <div style="width: 200px">
+                    <h6>#${complaint.id}: ${complaint.title}</h6>
+                    <span class="badge ${isHazard ? 'bg-danger' : 'bg-primary'} mb-2">${complaint.category}</span>
+                    <p class="small text-muted mb-2">${complaint.description.substring(0, 100)}...</p>
+                    <a href="/admin/dashboard?search=${complaint.id}" class="btn btn-sm btn-outline-primary w-100">View Details</a>
+                </div>
+            `;
+
+                marker.bindPopup(popupContent);
+                marker.addTo(map);
+                markers[complaint.id] = marker;
+
+                if (isHazard) {
+                    marker.openPopup();
+                }
+            }
+
+            // Add existing complaints to map
+            const initialComplaints = {{ complaints | tojson
+        }};
+        initialComplaints.forEach(addMarker);
+
+        // Center map on markers if any
+        if (initialComplaints.length > 0) {
+            const group = new L.featureGroup(Object.values(markers));
+            map.fitBounds(group.getBounds().pad(0.1));
+        }
+
+        // --- STEP 4: Initialize Dynamic Presence ---
+        const citizenMarkers = {};
+        const workerMarkers = {};
+
+        const workerIcon = L.icon({
+            iconUrl: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png', // Worker icon
+            iconSize: [30, 30]
+        });
+
+        const activeCitizenIcon = L.icon({
+            iconUrl: 'https://cdn-icons-png.flaticon.com/512/9334/9334612.png', // Living person icon
+            iconSize: [25, 25],
+            className: 'pulse-blue'
+        });
+
+        function updateCitizenMarker(data) {
+            if (citizenMarkers[data.user_id]) {
+                citizenMarkers[data.user_id].setLatLng([data.lat, data.lon]);
+            } else {
+                const marker = L.marker([data.lat, data.lon], { icon: activeCitizenIcon })
+                    .bindPopup(`<b>${data.username}</b> (Live Location)`)
+                    .addTo(map);
+                citizenMarkers[data.user_id] = marker;
+            }
+        }
+
+        // Initialize citizens on map (from MongoDB)
+        const initialCitizens = {{ citizen_locations | tojson }};
+        initialCitizens.forEach(c => {
+            updateCitizenMarker(c);
+        });
+
+        // Initialize technicians on map
+        const initialWorkers = {{ technicians | tojson }};
+        initialWorkers.forEach(w => {
+            if (w.latitude && w.longitude) {
+                const marker = L.marker([w.latitude, w.longitude], { icon: workerIcon })
+                    .bindPopup(`<b>Field Unit: ${w.name}</b><br>Skill: ${w.skill}<br>Status: Active`)
+                    .addTo(map);
+                workerMarkers[w.id] = marker;
+            }
+        });
+
+        // Initialize Socket.IO
+        const socket = io();
+
+        // Listen for Real-time Movement
+        socket.on('citizen_location_update', function (data) {
+            console.log("[Presence] Citizen moving:", data);
+            updateCitizenMarker(data);
+        });
+
+        // Listen for Worker Notifications (Dispatch Simulation)
+        socket.on('worker_notification', function (data) {
+            console.log("[Dispatch] Worker notified:", data);
+            const marker = workerMarkers[data.worker_id];
+            if (marker) {
+                marker.bindPopup(`${marker.getPopup().getContent()}<br><span class="text-danger fw-bold">Task: ${data.message}</span>`).openPopup();
+            }
+        });
+
+        // Listen for animal hazard alerts
+        let hazardCount = 0;
+        socket.on('animal_hazard_detected', function (data) {
+            console.log("Real-time hazard detected:", data);
+
+            // 0. Update Live Map
+            if (data.latitude && data.longitude) {
+                // Ensure priority is set for icon selection
+                data.priority = data.is_urgent ? 'Emergency' : 'High';
+                addMarker(data);
+                if (markers[data.complaint_id]) {
+                    markers[data.complaint_id].openPopup();
+                    map.setView([data.latitude, data.longitude], 15);
+                }
+            }
+
+            // 1. Update UI Counts
+            hazardCount++;
+            document.getElementById('hazard-count').textContent = hazardCount;
+            document.getElementById('hazard-count').classList.add('text-danger', 'pulse-red');
+
+            // 2. Play Synthetic Alert Sound (Web Audio API)
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5 note
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.2);
+            } catch (e) { console.warn("Audio Context failed", e); }
+
+            // 3. Populate toast data
+            document.getElementById('alertId').textContent = data.complaint_id;
+            document.getElementById('alertAnimal').textContent = data.detected_animal;
+            document.getElementById('alertLocation').innerHTML = `<i class="bi bi-geo-alt-fill"></i> ${data.location}`;
+            document.getElementById('alertConfidence').textContent = `AI Confidence: ${Math.round(data.confidence * 100)}%`;
+            document.getElementById('alertImage').src = data.image_url;
+            document.getElementById('viewComplaintBtn').href = `/admin/dashboard?search=${data.complaint_id}`;
+
+            // 4. Highlight target row if exists
+            const row = document.getElementById(`complaint-row-${data.complaint_id}`);
+            if (row) {
+                row.classList.add('hazard-row-highlight');
+                row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            // 5. Show toast/card
+            const toast = document.getElementById('hazardToast');
+            toast.style.display = 'block';
+        });
+
+        // Store the initial count provided by the server-side template
+        let currentTotal = parseInt("{{ stats.total }}");
+
+        // 1. Category Chart
+        const catCtx = document.getElementById('categoryChart').getContext('2d');
+        new Chart(catCtx, {
+            type: 'doughnut',
+            data: {
+                labels: {{ category_stats.keys() | list | tojson }},
+            datasets: [{
+                data: {{ category_stats.values() | list | tojson }},
+            backgroundColor: ['#0d6efd', '#198754', '#ffc107', '#6c757d', '#dc3545', '#0dcaf0', '#6610f2', '#fd7e14', '#20c997'],
+            borderWidth: 0
+            }]
+        },
+            options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom' }
+            }
+        }
+    });
+
+        // 2. Status Chart
+        const statusCtx = document.getElementById('statusChart').getContext('2d');
+        new Chart(statusCtx, {
+            type: 'bar',
+            data: {
+                labels: {{ status_stats.keys() | list | tojson }},
+            datasets: [{
+                label: 'Complaints',
+                data: {{ status_stats.values() | list | tojson }},
+            backgroundColor: ['#ffc107', '#0dcaf0', '#198754'],
+            borderRadius: 5
+            }]
+        },
+            options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                y: { beginAtZero: true, grid: { display: false } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+
+        // Poll for updates every 5 seconds
+        setInterval(function () {
+            fetch("{{ url_for('complaints.get_stats') }}")
+                .then(response => {
+                    if (response.ok) return response.json();
+                    throw new Error('Network response was not ok');
+                })
+                .then(data => {
+                    if (data.total > currentTotal) {
+                        window.location.reload();
+                    }
+                })
+                .catch(error => console.error('Error polling for updates:', error));
+        }, 5000);
+});
+    </script>
+    {% endblock %}
